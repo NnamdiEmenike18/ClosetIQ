@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerified() {
+      // Relaxing this to just isSignedIn() for now as we don't have a verification flow yet
+      // and it's blocking email/password signups.
+      return isSignedIn();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation helpers
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+             data.email is string && data.email.size() <= 256 &&
+             data.createdAt == request.time &&
+             (data.get('name', '') is string && data.get('name', '').size() <= 128) &&
+             (data.get('followersCount', 0) is number) &&
+             (data.get('followingCount', 0) is number) &&
+             (data.get('saveCount', 0) is number);
+    }
+
+    function isValidClothingItem(data) {
+      return data.keys().hasAll(['imageUrl', 'category', 'visibility', 'createdAt']) &&
+             data.imageUrl is string && data.imageUrl.size() <= 1048576 &&
+             data.category in ['top', 'bottom', 'shoes', 'accessory', 'outerwear'] &&
+             data.visibility in ['public', 'private', 'personal'] &&
+             data.createdAt is timestamp &&
+             (data.get('name', '') is string && data.get('name', '').size() <= 128) &&
+             (data.get('nameLower', '') is string && data.get('nameLower', '').size() <= 128) &&
+             (data.get('brand', '') is string && data.get('brand', '').size() <= 128) &&
+             (data.get('color', '') is string && data.get('color', '').size() <= 64) &&
+             (data.get('season', []) is list && data.get('season', []).size() <= 8) &&
+             (data.get('styleTags', []) is list && data.get('styleTags', []).size() <= 15);
+    }
+
+    function isValidOutfit(data) {
+      return data.keys().hasAll(['itemIds', 'createdAt']) &&
+             data.itemIds is list && data.itemIds.size() > 0 && data.itemIds.size() <= 10 &&
+             data.createdAt == request.time &&
+             (data.get('occasion', '') is string && data.get('occasion', '').size() <= 128) &&
+             (data.get('rating', 'none') in ['like', 'dislike', 'none']);
+    }
+
+    // Match blocks
+    match /catalogItems/{itemId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().createdAt == request.time && isValidClothingItem(incoming());
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      // Allow searching for users (discovery) and viewing public profiles
+      allow list, get: if isSignedIn();
+      allow create: if isOwner(userId) && isVerified() && isValidUser(incoming());
+      allow update: if isSignedIn() && isVerified() && (
+        (isOwner(userId) && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bio', 'avatarSeed', 'stylePreferences', 'followingCount', 'updatedAt'])
+        )) ||
+        (!isOwner(userId) && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['followersCount']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['saveCount'])
+        ))
+      );
+
+      match /clothingItems/{itemId} {
+        // Closets have tiered visibility
+        allow list, get: if isOwner(userId) || (
+          isSignedIn() && (
+            resource.data.get('visibility', 'public') == 'public' || 
+            resource.data.get('visibility', 'public') == 'private'
+          )
+        );
+        allow create: if isOwner(userId) && isVerified() && isValidId(itemId) && incoming().createdAt == request.time && isValidClothingItem(incoming());
+        allow update: if isOwner(userId) && isVerified() && isValidClothingItem(incoming()) && incoming().createdAt == existing().createdAt && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameLower', 'category', 'color', 'season', 'styleTags', 'brand', 'visibility'])
+        );
+        allow delete: if isOwner(userId);
+      }
+
+      match /outfits/{outfitId} {
+        // Outfits are also public for social sharing
+        allow list, get: if isSignedIn();
+        allow create: if isOwner(userId) && isVerified() && isValidId(outfitId) && isValidOutfit(incoming());
+        allow update: if isOwner(userId) && isVerified() && isValidOutfit(incoming()) && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['rating'])
+        );
+        allow delete: if isOwner(userId);
+      }
+
+      // New Social Subcollections
+      match /followers/{followerId} {
+        allow list, get: if isSignedIn();
+        // Someone follows you: they write to your followers coll
+        allow create, update: if isSignedIn() && followerId == request.auth.uid;
+        allow delete: if isSignedIn() && followerId == request.auth.uid;
+      }
+
+      match /following/{followedId} {
+        allow list, get: if isSignedIn();
+        // You follow someone: you write to your following coll
+        allow create, update: if isOwner(userId) && followedId != userId;
+        allow delete: if isOwner(userId);
+      }
+
+      match /savedWardrobes/{targetUserId} {
+        allow list, get: if isOwner(userId);
+        allow create, update, delete: if isOwner(userId);
+      }
+    }
+  }
+}

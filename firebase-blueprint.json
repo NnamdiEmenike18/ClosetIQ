@@ -1,0 +1,94 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information and social metrics",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "bio": { "type": "string" },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "saveCount": { "type": "number" },
+        "stylePreferences": {
+          "type": "object",
+          "properties": {
+            "styles": { "type": "array", "items": { "type": "string" } },
+            "colors": { "type": "array", "items": { "type": "string" } },
+            "occasions": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "ClothingItem": {
+      "title": "Clothing Item",
+      "description": "A single piece of clothing in the digital closet",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 128 },
+        "nameLower": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "maxLength": 1048576 },
+        "category": { "type": "string", "enum": ["top", "bottom", "shoes", "accessory", "outerwear"] },
+        "visibility": { "type": "string", "enum": ["public", "private", "personal"] },
+        "color": { "type": "string", "maxLength": 64 },
+        "season": { "type": "array" },
+        "styleTags": { "type": "array" },
+        "brand": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["imageUrl", "category", "visibility", "createdAt"]
+    },
+    "Outfit": {
+      "title": "Outfit",
+      "description": "A collection of clothing items forming an outfit",
+      "type": "object",
+      "properties": {
+        "itemIds": { "type": "array" },
+        "occasion": { "type": "string", "maxLength": 128 },
+        "weather": { "type": "object" },
+        "rating": { "type": "string", "enum": ["like", "dislike", "none"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemIds", "createdAt"]
+    },
+    "CatalogItem": {
+      "title": "Catalog Item",
+      "description": "Global clothing items for inspiration and search",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 128 },
+        "nameLower": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "maxLength": 1048576 },
+        "category": { "type": "string" },
+        "color": { "type": "string", "maxLength": 64 },
+        "brand": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "originalId": { "type": "string", "maxLength": 128 },
+        "styleTags": { "type": "array" },
+        "searchTags": { "type": "array" }
+      },
+      "required": ["imageUrl", "category"]
+    }
+  },
+  "firestore": {
+    "/catalogItems/{itemId}": {
+      "schema": "CatalogItem",
+      "description": "Global clothing catalog"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Root user profile"
+    },
+    "/users/{userId}/clothingItems/{itemId}": {
+      "schema": "ClothingItem",
+      "description": "Items in the user's wardrobe"
+    },
+    "/users/{userId}/outfits/{outfitId}": {
+      "schema": "Outfit",
+      "description": "Saved or generated outfits for the user"
+    }
+  }
+}

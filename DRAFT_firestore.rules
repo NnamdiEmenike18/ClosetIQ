@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 1. User Validation
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+             data.email is string && data.email.size() <= 256 &&
+             data.createdAt == request.time &&
+             (data.get('name', '') is string && data.get('name', '').size() <= 128);
+    }
+
+    // 2. ClothingItem Validation
+    function isValidClothingItem(data) {
+      return data.keys().hasAll(['imageUrl', 'category', 'createdAt']) &&
+             data.imageUrl is string && data.imageUrl.size() <= 1024 &&
+             data.category in ['top', 'bottom', 'shoes', 'accessory', 'outerwear'] &&
+             data.createdAt == request.time &&
+             (data.get('brand', '') is string && data.get('brand', '').size() <= 128) &&
+             (data.get('color', '') is string && data.get('color', '').size() <= 64) &&
+             (data.get('season', []).size() <= 4) &&
+             (data.get('styleTags', []).size() <= 10);
+    }
+
+    // 3. Outfit Validation
+    function isValidOutfit(data) {
+      return data.keys().hasAll(['itemIds', 'createdAt']) &&
+             data.itemIds is list && data.itemIds.size() > 0 && data.itemIds.size() <= 10 &&
+             data.createdAt == request.time &&
+             (data.get('occasion', '') is string && data.get('occasion', '').size() <= 128) &&
+             (data.get('rating', 'none') in ['like', 'dislike', 'none']);
+    }
+
+    // Matches
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerified() && isValidUser(incoming());
+      allow update: if isOwner(userId) && isVerified() && (
+        // Action: Update Profile
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'stylePreferences']) &&
+        (incoming().get('name', '') is string && incoming().get('name', '').size() <= 128)
+      );
+
+      match /clothingItems/{itemId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerified() && isValidId(itemId) && isValidClothingItem(incoming());
+        allow update: if isOwner(userId) && isVerified() && isValidClothingItem(incoming()) && (
+          // Action: Edit Item
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'color', 'season', 'styleTags', 'brand'])
+        );
+        allow delete: if isOwner(userId);
+      }
+
+      match /outfits/{outfitId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerified() && isValidId(outfitId) && isValidOutfit(incoming());
+        allow update: if isOwner(userId) && isVerified() && isValidOutfit(incoming()) && (
+          // Action: Rate Outfit
+          incoming().diff(existing()).affectedKeys().hasOnly(['rating'])
+        );
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

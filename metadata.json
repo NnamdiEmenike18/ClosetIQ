@@ -1,0 +1,13 @@
+{
+  "name": "ClosetIQ — AI Wardrobe & Outfit Builder",
+  "description": "Your personal AI fashion assistant for wardrobe organization and smart outfit generation based on weather, occasion, and style preferences.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API",
+    "AI Recommendations",
+    "Wardrobe Management",
+    "Outfit Planning"
+  ]
+}
