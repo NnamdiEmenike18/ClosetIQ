@@ -1,8 +1,49 @@
+
+# Dependencies
 node_modules/
-build/
+
+# Build outputs
 dist/
+build/
 coverage/
-.DS_Store
-*.log
-.env*
+.vite/
+
+# Environment variables and API keys
+.env
+.env.*
 !.env.example
+
+# Firebase configuration and credentials
+firebase-applet-config.json
+*-service-account.json
+*serviceAccountKey*.json
+.firebase/
+*.pem
+*.key
+*.p12
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+firebase-debug.log*
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Temporary files
+tmp/
+temp/
+.cache/
+
+# TypeScript cache
+*.tsbuildinfo
